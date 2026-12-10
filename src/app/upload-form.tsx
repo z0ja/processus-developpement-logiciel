@@ -24,7 +24,17 @@ type Status =
   | { kind: "uploading"; done: number; total: number }
   | { kind: "done"; created: number; versioned: number; errors: string[] };
 
-export function UploadForm({ onSuccess }: { onSuccess?: () => void } = {}) {
+type UploadFormProps = {
+  onSuccess?: () => void;
+  currentFolderId?: string | null;
+  currentFolderName?: string;
+};
+
+export function UploadForm({
+  onSuccess,
+  currentFolderId = null,
+  currentFolderName,
+}: UploadFormProps = {}) {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [inputKey, setInputKey] = useState(0);
 
@@ -52,7 +62,7 @@ export function UploadForm({ onSuccess }: { onSuccess?: () => void } = {}) {
     setStatus({ kind: "checking" });
     let existing: ExistingFile[] = [];
     try {
-      const res = await fetch("/api/files");
+      const res = await fetch(`/api/files?folderId=${currentFolderId ?? "root"}`);
       if (res.ok) existing = await res.json();
     } catch {
       // Sans la liste, on se contente d'uploader de nouveaux fichiers.
@@ -85,6 +95,9 @@ export function UploadForm({ onSuccess }: { onSuccess?: () => void } = {}) {
       const body = new FormData();
       body.append("file", upload.file);
       const asVersion = upload.asNewVersion && upload.existingId;
+      if (!asVersion && currentFolderId) {
+        body.append("folderId", currentFolderId);
+      }
       const url = asVersion ? `/api/files/${upload.existingId}/versions` : "/api/files";
       try {
         const response = await fetch(url, { method: "POST", body });
@@ -117,6 +130,15 @@ export function UploadForm({ onSuccess }: { onSuccess?: () => void } = {}) {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+      <input type="hidden" name="folderId" value={currentFolderId ?? ""} />
+      {currentFolderName && (
+        <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+          <span>Destination :</span>
+          <span className="inline-flex items-center gap-1 rounded-md bg-zinc-100 px-2 py-0.5 font-medium text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">
+            📁 {currentFolderName}
+          </span>
+        </div>
+      )}
       <input
         key={inputKey}
         type="file"

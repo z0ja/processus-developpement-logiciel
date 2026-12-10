@@ -20,6 +20,7 @@ model User {
   files        File[]
   sessions     Session[]
   sharedWithMe FileShare[]
+  folders      Folder[]
   fileVersions FileVersion[]
 }
 
@@ -57,7 +58,11 @@ model File {
   fileShares FileShare[]
   versions   FileVersion[]
 
+  folder   Folder? @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  folderId String?
+
   @@index([ownerId])
+  @@index([folderId])
 }
 
 // US-G1 — Versions successives d'un fichier (la version courante incluse).
@@ -116,3 +121,26 @@ model FileShare {
   @@unique([fileId, recipientId])
   @@index([recipientId])
 }
+
+// Epic F — Organisation en dossiers (US-F1)
+model Folder {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId String
+
+  // Hiérarchie arborescente (sous-dossiers récursifs)
+  parent   Folder?  @relation("FolderHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  parentId String?
+  children Folder[] @relation("FolderHierarchy")
+
+  files File[]
+
+  @@unique([ownerId, parentId, name])
+  @@index([ownerId])
+  @@index([parentId])
+}
+

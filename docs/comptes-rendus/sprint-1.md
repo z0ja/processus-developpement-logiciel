@@ -43,10 +43,10 @@ Voir [PLANIFICATION.md](../../PLANIFICATION.md) section 6 (Epics A à F) et sect
 
 | US | Estimation (heure) | Responsable(s) | Statut |
 |---|---|---|---|
-| US-A1 — Créer un compte | 1h30 | Wanis | Terminé (fusionné dans `main` le 13/10/2026) |
+| US-A1 — Créer un compte | 3h | Wanis | Terminé (fusionné dans `main` le 13/10/2026) |
 | US-A2 — Se connecter / se déconnecter | 1h30 | Yanis | En revue (fusionné dans `main` le 13/10/2026, relecture à faire) |
 | US-B1 — Uploader un fichier | 1h30 | Yanis | Terminé ([PR #1](https://github.com/z0ja/processus-developpement-logiciel/pull/1) fusionnée le 05/10/2026) |
-| US-B3 — Télécharger un fichier | 1h30 | Ayoub | Partiel : démo qui télécharge un fichier fixe (`partage/test.txt`), pas encore reliée aux fichiers uploadés |
+| US-B3 — Télécharger un fichier | 3h | Ayoub | Partiel : démo qui télécharge un fichier fixe (`partage/test.txt`), pas encore reliée aux fichiers uploadés |
 
 ## Suivi du sprint
 
@@ -80,17 +80,17 @@ Voir [PLANIFICATION.md](../../PLANIFICATION.md) section 6 (Epics A à F) et sect
 
 ## Planning
 
-Séance 1 : 13h – 16h (3h par personne). Le temps prévu est l'estimation du backlog engagé ci-dessus. Le temps réel est reconstitué à partir de l'heure des commits pendant la séance : le travail sans commit n'y apparaît pas.
+Séance 1 : 13h – 16h. Chaque membre dispose de 3h, réparties entre ses tâches selon leur difficulté, soit 12h au maximum pour l'équipe. Evan n'avait pas de tâche Jira dans ce sprint (corrections de la planification). Le temps réel est reconstitué à partir de l'heure des commits pendant la séance : le travail sans commit n'y apparaît pas.
 
 **Planning prévisionnel**
 
 | Ticket | Tâche | Responsable | Temps alloué |
 |---|---|---|---|
-| SCRUM-11 | US-A1 — Créer un compte | Wanis | 1h30 |
+| SCRUM-11 | US-A1 — Créer un compte | Wanis | 3h |
 | SCRUM-12 | US-A2 — Se connecter / se déconnecter | Yanis | 1h30 |
 | SCRUM-13 | US-B1 — Uploader un fichier | Yanis | 1h30 |
-| SCRUM-14 | US-B3 — Télécharger un fichier | Ayoub | 1h30 |
-| | **Total** | | **6h** |
+| SCRUM-14 | US-B3 — Télécharger un fichier | Ayoub | 3h |
+| | **Total** | | **9h** |
 
 **Planning réel**
 
