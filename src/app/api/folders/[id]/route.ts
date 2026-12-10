@@ -204,18 +204,30 @@ export async function DELETE(
     toProcess = childIds;
   }
 
-  // Récupérer tous les fichiers physiques contenus dans ce sous-arbre
+  // Récupérer tous les fichiers physiques (y compris toutes leurs versions, US-G1) contenus dans ce sous-arbre
   const filesToDelete = await prisma.file.findMany({
     where: {
       folderId: { in: allSubtreeIds },
       ownerId: user.id,
     },
-    select: { id: true, storagePath: true },
+    select: {
+      id: true,
+      storagePath: true,
+      versions: { select: { storagePath: true } },
+    },
   });
+
+  const storagePaths = new Set<string>();
+  for (const f of filesToDelete) {
+    storagePaths.add(f.storagePath);
+    for (const v of f.versions) {
+      storagePaths.add(v.storagePath);
+    }
+  }
 
   // Suppression des blobs physiques sur le disque (best-effort)
   await Promise.allSettled(
-    filesToDelete.map((f) => deleteStoredFile(f.storagePath))
+    Array.from(storagePaths).map((storagePath) => deleteStoredFile(storagePath))
   );
 
   // La suppression du dossier racine du sous-arbre cascade en base sur Prisma
