@@ -3,6 +3,8 @@
 import { useEffect, useState, useCallback } from "react";
 import { ShareModal } from "./share-modal";
 import { MoveFileModal } from "./move-file-modal";
+import { TextEditorModal } from "./text-editor-modal";
+import { isEditableText, isPreviewable } from "@/lib/file-preview";
 
 export type FileItem = {
   id: string;
@@ -12,14 +14,18 @@ export type FileItem = {
   createdAt: string;
   folderId?: string | null;
   folder?: { id: string; name: string } | null;
+  updatedAt?: string;
+  version?: number; // US-G1
   shareLinks?: Array<{
     id: string;
     token: string;
     createdAt: string;
     expiresAt?: string | null;
     hasPassword?: boolean;
+    maxDownloads?: number | null;
+    downloadCount?: number;
   }>;
-  _count?: { shares: number };
+  _count?: { fileShares: number };
 };
 
 export type FolderItem = {
@@ -57,11 +63,16 @@ export function FileList({
   ]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Actions fichiers
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
   const [activeShare, setActiveShare] = useState<FileItem | null>(null);
   const [movingFile, setMovingFile] = useState<FileItem | null>(null);
+  // US-G1 : fichier texte ouvert dans l'éditeur
+  const [activeEdit, setActiveEdit] = useState<FileItem | null>(null);
 
   // Actions dossiers
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
@@ -230,7 +241,7 @@ export function FileList({
     }
   }
 
-  // Suppression de fichier
+  // US-B4 : suppression d'un fichier par son propriétaire.
   async function handleDeleteFile(file: FileItem) {
     if (!window.confirm(`Supprimer définitivement « ${file.name} » ?`)) return;
     setDeletingFileId(file.id);
@@ -252,9 +263,40 @@ export function FileList({
     }
   }
 
+  // US-G1 : publication d'une nouvelle version d'un fichier existant.
+  async function handleNewVersion(file: FileItem, upload: File) {
+    setUpdatingId(file.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const body = new FormData();
+      body.append("file", upload);
+      const res = await fetch(`/api/files/${file.id}/versions`, { method: "POST", body });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "La modification a échoué.");
+        return;
+      }
+      setNotice(`« ${data.name} » mis à jour (version ${data.version}).`);
+      await reloadAll();
+    } catch {
+      setError("Impossible de contacter le serveur.");
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
   if (loading) {
     return <p className="text-xs text-zinc-500 py-4 text-center">Chargement des éléments…</p>;
   }
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredFolders = normalizedQuery
+    ? folders.filter((folder) => folder.name.toLowerCase().includes(normalizedQuery))
+    : folders;
+  const filteredFiles = normalizedQuery
+    ? files.filter((file) => file.name.toLowerCase().includes(normalizedQuery))
+    : files;
 
   return (
     <div className="flex flex-col gap-4">
@@ -371,20 +413,35 @@ export function FileList({
         </form>
       )}
 
-      {/* Messages d'erreur */}
+      {/* Recherche par nom (US-F2) */}
+      <div className="relative">
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Rechercher un fichier ou dossier par nom…"
+          aria-label="Rechercher un fichier par nom"
+          className="w-full rounded-xl border border-zinc-200 bg-zinc-50/60 px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 dark:border-zinc-800 dark:bg-zinc-800/40 dark:text-zinc-100"
+        />
+      </div>
+
+      {/* Messages d'erreur et notifications */}
       {folderActionError && (
         <p className="text-xs text-red-600 dark:text-red-400">{folderActionError}</p>
       )}
       {error && <p className="text-xs text-red-600 py-1">{error}</p>}
+      {notice && (
+        <p className="text-xs text-green-700 dark:text-green-400 py-1">{notice}</p>
+      )}
 
       {/* Grille / Liste des Dossiers */}
-      {folders.length > 0 && (
+      {filteredFolders.length > 0 && (
         <div className="flex flex-col gap-2">
           <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider">
-            Dossiers ({folders.length})
+            Dossiers ({filteredFolders.length})
           </span>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {folders.map((folder) => {
+            {filteredFolders.map((folder) => {
               const totalItems = folder._count.files + folder._count.children;
               const isDeleting = deletingFolderId === folder.id;
               return (
@@ -442,18 +499,20 @@ export function FileList({
       {/* Liste des Fichiers */}
       <div className="flex flex-col gap-2">
         <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider">
-          Fichiers ({files.length})
+          Fichiers ({filteredFiles.length})
         </span>
 
-        {files.length === 0 ? (
+        {filteredFiles.length === 0 ? (
           <div className="rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 p-6 text-center text-xs text-zinc-400">
-            {folders.length > 0
-              ? "Aucun fichier à ce niveau."
-              : "Ce dossier est vide."}
+            {normalizedQuery
+              ? `Aucun fichier ne correspond à « ${searchQuery.trim()} ».`
+              : folders.length > 0
+                ? "Aucun fichier à ce niveau."
+                : "Ce dossier est vide."}
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            {files.map((file) => {
+            {filteredFiles.map((file) => {
               const latestLink = file.shareLinks?.[0];
               const hasLink = Boolean(latestLink);
               const isPasswordProtected = Boolean(latestLink?.hasPassword);
@@ -463,13 +522,21 @@ export function FileList({
               const isLinkExpired = Boolean(
                 linkExpiresAt && linkExpiresAt < new Date()
               );
-              const recipientCount = file._count?.shares ?? 0;
+
+              const maxDownloads = latestLink?.maxDownloads ?? null;
+              const downloadCount = latestLink?.downloadCount ?? 0;
+              const isLinkExhausted =
+                maxDownloads !== null && downloadCount >= maxDownloads;
+
+              const recipientCount = file._count?.fileShares ?? 0;
               const isDeleting = deletingFileId === file.id;
+              const isUpdating = updatingId === file.id;
+              const version = file.version ?? 1;
 
               return (
                 <div
                   key={file.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-zinc-150 bg-zinc-50/60 p-3 text-sm dark:border-zinc-800 dark:bg-zinc-800/40"
+                  className="flex flex-col gap-2 rounded-xl border border-zinc-150 bg-zinc-50/60 p-3 text-sm dark:border-zinc-800 dark:bg-zinc-800/40"
                 >
                   <div className="flex flex-col min-w-0">
                     <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
@@ -477,17 +544,30 @@ export function FileList({
                     </span>
                     <span className="text-xs text-zinc-500 dark:text-zinc-400">
                       {formatSize(file.size)} •{" "}
-                      {new Date(file.createdAt).toLocaleDateString("fr-FR")}
+                      {version > 1 && file.updatedAt
+                        ? `modifié le ${new Date(file.updatedAt).toLocaleDateString("fr-FR")}`
+                        : new Date(file.createdAt).toLocaleDateString("fr-FR")}
+                      {version > 1 && (
+                        <span className="ml-2 inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                          v{version}
+                        </span>
+                      )}
                       {hasLink &&
                         (isLinkExpired ? (
                           <span className="ml-2 inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
                             ⚠️ Lien expiré
+                          </span>
+                        ) : isLinkExhausted ? (
+                          <span className="ml-2 inline-flex items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-medium text-orange-700 dark:bg-orange-950 dark:text-orange-300">
+                            ⛔ Quota épuisé
                           </span>
                         ) : (
                           <span className="ml-2 inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                             {isPasswordProtected ? "🔒 " : ""}Lien
                             {linkExpiresAt &&
                               ` (expire le ${linkExpiresAt.toLocaleDateString("fr-FR")})`}
+                            {maxDownloads !== null &&
+                              ` · ${downloadCount}/${maxDownloads} téléch.`}
                           </span>
                         ))}
                       {recipientCount > 0 && (
@@ -499,7 +579,18 @@ export function FileList({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isPreviewable(file.mimeType, file.name) && (
+                      <a
+                        href={`/api/files/${file.id}/open`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg bg-zinc-200/80 px-2.5 py-1 text-xs font-medium text-zinc-800 transition hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-600"
+                        title="Ouvrir dans un nouvel onglet"
+                      >
+                        Ouvrir
+                      </a>
+                    )}
                     <button
                       type="button"
                       onClick={() => setMovingFile(file)}
@@ -516,6 +607,36 @@ export function FileList({
                     >
                       Télécharger
                     </a>
+                    {isEditableText(file.mimeType, file.name, file.size) ? (
+                      <button
+                        type="button"
+                        onClick={() => setActiveEdit(file)}
+                        className="rounded-lg bg-zinc-200/80 px-2.5 py-1 text-xs font-medium text-zinc-800 transition hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-600"
+                        title="Modifier le contenu dans l'éditeur"
+                      >
+                        Modifier
+                      </button>
+                    ) : (
+                      <label
+                        className={`rounded-lg bg-zinc-200/80 px-2.5 py-1 text-xs font-medium text-zinc-800 transition hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-600 ${
+                          isUpdating ? "pointer-events-none opacity-50" : "cursor-pointer"
+                        }`}
+                        title="Remplacer par une nouvelle version (upload)"
+                      >
+                        {isUpdating ? "Envoi…" : "Remplacer"}
+                        <input
+                          type="file"
+                          className="sr-only"
+                          disabled={isUpdating}
+                          aria-label={`Nouvelle version de ${file.name}`}
+                          onChange={(event) => {
+                            const upload = event.target.files?.[0];
+                            event.target.value = "";
+                            if (upload) handleNewVersion(file, upload);
+                          }}
+                        />
+                      </label>
+                    )}
                     <button
                       type="button"
                       onClick={() => setActiveShare(file)}
@@ -524,6 +645,7 @@ export function FileList({
                     >
                       Partager
                     </button>
+                    {/* US-B4 : bouton poubelle */}
                     <button
                       type="button"
                       onClick={() => handleDeleteFile(file)}
@@ -565,8 +687,22 @@ export function FileList({
           }
           initialHasPassword={Boolean(activeShare.shareLinks?.[0]?.hasPassword)}
           initialExpiresAt={activeShare.shareLinks?.[0]?.expiresAt ?? null}
+          initialMaxDownloads={activeShare.shareLinks?.[0]?.maxDownloads ?? null}
+          initialDownloadCount={activeShare.shareLinks?.[0]?.downloadCount ?? 0}
           onClose={() => setActiveShare(null)}
           onChanged={reloadAll}
+        />
+      )}
+
+      {/* Modale d'édition de fichier texte (US-G1) */}
+      {activeEdit && (
+        <TextEditorModal
+          fileId={activeEdit.id}
+          fileName={activeEdit.name}
+          mimeType={activeEdit.mimeType}
+          version={activeEdit.version ?? 1}
+          onClose={() => setActiveEdit(null)}
+          onSaved={reloadAll}
         />
       )}
     </div>
