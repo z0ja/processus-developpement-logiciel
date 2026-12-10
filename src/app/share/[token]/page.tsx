@@ -173,8 +173,9 @@ export default async function SharedFilePage({
           </a>
         )}
 
-        {/* US-B5 : ouverture dans le navigateur, uniquement pour les types sûrs */}
-        {isPreviewable(file.mimeType, file.name) && (
+        {/* US-B5 : ouverture dans le navigateur, uniquement pour les types sûrs.
+            US-D3 : l'ouverture consomme le quota comme un téléchargement. */}
+        {!isExhausted && isPreviewable(file.mimeType, file.name) && (
           <a
             href={`/api/share/${shareLink.token}/open`}
             target="_blank"

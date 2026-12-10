@@ -1,8 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import {
+  ALLOWED_EXTENSIONS,
+  MAX_FILE_SIZE_MB,
+  validateUploadedFile,
+} from "@/lib/file-validation";
 
-// US-B1 : upload de fichiers.
+// US-B1 / US-E2 : upload et validation de fichiers.
 // US-G1 : plusieurs fichiers peuvent être envoyés d'un coup ; si l'un d'eux porte le
 // nom d'un fichier déjà présent, l'utilisateur choisit d'en faire une nouvelle
 // version (par défaut) ou de l'ajouter comme un fichier distinct.
@@ -29,6 +34,18 @@ export function UploadForm({ onSuccess }: { onSuccess?: () => void } = {}) {
     const selected = Array.from(input.files ?? []);
     if (selected.length === 0) {
       setStatus({ kind: "done", created: 0, versioned: 0, errors: ["Choisissez un fichier."] });
+      return;
+    }
+
+    const validationErrors: string[] = [];
+    for (const file of selected) {
+      const validation = validateUploadedFile(file);
+      if (!validation.valid) {
+        validationErrors.push(`« ${file.name} » : ${validation.error}`);
+      }
+    }
+    if (validationErrors.length > 0) {
+      setStatus({ kind: "done", created: 0, versioned: 0, errors: validationErrors });
       return;
     }
 
@@ -99,16 +116,20 @@ export function UploadForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const busy = status.kind === "checking" || status.kind === "uploading";
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-3">
       <input
         key={inputKey}
         type="file"
         name="file"
+        accept={ALLOWED_EXTENSIONS.join(",")}
         multiple
         required
         disabled={busy || status.kind === "confirm"}
         className="block w-full text-sm file:mr-4 file:rounded-full file:border-0 file:bg-foreground file:px-4 file:py-2 file:text-background"
       />
+      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        Taille max : {MAX_FILE_SIZE_MB} Mo • Formats : PDF, images, documents, texte, archives, audio/vidéo.
+      </p>
 
       {status.kind === "confirm" ? (
         <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/40">
