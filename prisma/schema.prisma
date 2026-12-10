@@ -101,11 +101,22 @@ model ShareLink {
   @@index([fileId])
 }
 
+// US-H1 — Droit accordé à un destinataire sur un fichier partagé.
+// READ : consulter (ouvrir, télécharger). WRITE : consulter et publier de nouvelles versions.
+// Gérer le partage (destinataires, liens) et supprimer le fichier restent réservés au propriétaire.
+enum SharePermission {
+  READ
+  WRITE
+}
+
 // US-C2 — Partage direct d'un fichier avec un autre utilisateur du service.
 // Un fichier ne peut être partagé qu'une fois avec un même destinataire.
+// US-H2 — Le propriétaire choisit le droit au partage et peut le changer ensuite.
 model FileShare {
-  id        String   @id @default(cuid())
-  createdAt DateTime @default(now())
+  id         String          @id @default(cuid())
+  createdAt  DateTime        @default(now())
+  // Les partages existants restent en lecture seule : aucun destinataire ne gagne de droit d'écriture.
+  permission SharePermission @default(READ)
 
   file   File   @relation(fields: [fileId], references: [id], onDelete: Cascade)
   fileId String

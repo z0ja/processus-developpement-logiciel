@@ -5,6 +5,7 @@ import { deleteStoredFile, saveFile } from "@/lib/storage";
 import { Prisma } from "@/generated/prisma/client";
 
 // US-G1 : modification d'un fichier par publication d'une nouvelle version
+// (par son propriétaire ou un destinataire en lecture-écriture, US-H1)
 // (multipart/form-data, champ « file », et « baseVersion » optionnel envoyé par
 // l'éditeur de texte intégré). Le fichier garde son identifiant, donc ses
 // liens et partages existants donnent accès à la nouvelle version. L'ancienne
@@ -21,6 +22,17 @@ export async function POST(
   const { id: fileId } = await params;
   const existing = await findEditableFile(fileId, user.id);
   if (!existing) {
+    // US-H1 : un destinataire en lecture seule voit le fichier, on lui explique pourquoi c'est refusé.
+    const readOnlyShare = await prisma.fileShare.findFirst({
+      where: { fileId, recipientId: user.id, permission: "READ" },
+      select: { id: true },
+    });
+    if (readOnlyShare) {
+      return Response.json(
+        { error: "Vous n'avez qu'un droit de lecture sur ce fichier : vous ne pouvez pas le modifier." },
+        { status: 403 }
+      );
+    }
     return Response.json({ error: "Fichier introuvable." }, { status: 404 });
   }
 
