@@ -2,6 +2,12 @@ import { getCurrentUser } from "@/lib/current-user";
 import { validateUploadedFile } from "@/lib/file-validation";
 import { prisma } from "@/lib/prisma";
 import { deleteStoredFile, saveFile } from "@/lib/storage";
+import {
+  checkStorageQuota,
+  formatQuotaExceededMessage,
+  QuotaExceededError,
+  withStorageQuotaReservation,
+} from "@/lib/storage-quota";
 
 // US-B1 & US-E2 : upload et validation d'un fichier (multipart/form-data, champ « file »).
 export async function POST(request: Request) {
@@ -44,37 +50,57 @@ export async function POST(request: Request) {
     }
   }
 
+  const quotaCheck = await checkStorageQuota(user.id, file.size);
+  if (!quotaCheck.allowed) {
+    return Response.json(
+      {
+        error: formatQuotaExceededMessage(quotaCheck.info, file.size),
+        code: "QUOTA_EXCEEDED",
+        quota: quotaCheck.info,
+      },
+      { status: 413 }
+    );
+  }
+
   const storagePath = await saveFile(file);
   const name = file.name.trim() || "sans-nom";
   const mimeType = file.type || "application/octet-stream";
   try {
-    const saved = await prisma.file.create({
-      data: {
-        name,
-        mimeType,
-        size: file.size,
-        storagePath,
-        ownerId: user.id,
-        folderId: targetFolderId,
-        // US-G1 : l'upload initial est la version 1 du fichier.
-        versions: {
-          create: { version: 1, name, mimeType, size: file.size, storagePath, authorId: user.id },
+    const saved = await withStorageQuotaReservation(user.id, file.size, (tx) =>
+      tx.file.create({
+        data: {
+          name,
+          mimeType,
+          size: file.size,
+          storagePath,
+          ownerId: user.id,
+          folderId: targetFolderId,
+          // US-G1 : l'upload initial est la version 1 du fichier.
+          versions: {
+            create: { version: 1, name, mimeType, size: file.size, storagePath, authorId: user.id },
+          },
         },
-      },
-      select: {
-        id: true,
-        name: true,
-        mimeType: true,
-        size: true,
-        version: true,
-        createdAt: true,
-        folderId: true,
-      },
-    });
+        select: {
+          id: true,
+          name: true,
+          mimeType: true,
+          size: true,
+          version: true,
+          createdAt: true,
+          folderId: true,
+        },
+      })
+    );
     return Response.json(saved, { status: 201 });
   } catch (error) {
     // Pas de fichier orphelin sur disque si l'enregistrement en base échoue.
     await deleteStoredFile(storagePath);
+    if (error instanceof QuotaExceededError) {
+      return Response.json(
+        { error: error.message, code: "QUOTA_EXCEEDED", quota: error.info },
+        { status: 413 }
+      );
+    }
     throw error;
   }
 }

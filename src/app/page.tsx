@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/current-user";
+import { getUserStorageInfo } from "@/lib/storage-quota";
 import { LogoutButton } from "./logout-button";
 import { FileSection } from "./file-section";
 
@@ -8,6 +9,7 @@ const headerLinkClassName =
 
 export default async function Home() {
   const user = await getCurrentUser();
+  const initialQuota = user ? await getUserStorageInfo(user.id) : null;
 
   return (
     <div className="flex flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black p-4">
@@ -28,7 +30,7 @@ export default async function Home() {
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
               Connecté en tant que <strong>{user.email}</strong>
             </p>
-            <FileSection />
+            <FileSection initialQuota={initialQuota} />
           </div>
         ) : (
           <section className="flex flex-col gap-3">

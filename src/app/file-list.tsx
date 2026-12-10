@@ -49,12 +49,14 @@ type FileListProps = {
   refreshTrigger?: number;
   currentFolderId?: string | null;
   onFolderChange?: (folderId: string | null, folderName: string) => void;
+  onStorageChange?: () => void;
 };
 
 export function FileList({
   refreshTrigger,
   currentFolderId = null,
   onFolderChange,
+  onStorageChange,
 }: FileListProps) {
   const [files, setFiles] = useState<FileItem[]>([]);
   const [folders, setFolders] = useState<FolderItem[]>([]);
@@ -234,6 +236,7 @@ export function FileList({
         return;
       }
       reloadAll();
+      onStorageChange?.();
     } catch {
       setFolderActionError("Erreur réseau lors de la suppression du dossier.");
     } finally {
@@ -256,6 +259,7 @@ export function FileList({
         return;
       }
       setFiles((prev) => prev.filter((f) => f.id !== file.id));
+      onStorageChange?.();
     } catch {
       setError("Impossible de contacter le serveur.");
     } finally {
@@ -279,6 +283,7 @@ export function FileList({
       }
       setNotice(`« ${data.name} » mis à jour (version ${data.version}).`);
       await reloadAll();
+      onStorageChange?.();
     } catch {
       setError("Impossible de contacter le serveur.");
     } finally {
@@ -702,7 +707,10 @@ export function FileList({
           mimeType={activeEdit.mimeType}
           version={activeEdit.version ?? 1}
           onClose={() => setActiveEdit(null)}
-          onSaved={reloadAll}
+          onSaved={() => {
+            reloadAll();
+            onStorageChange?.();
+          }}
         />
       )}
     </div>

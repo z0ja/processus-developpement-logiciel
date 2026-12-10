@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatStorageSize, type StorageQuotaInfo } from "@/lib/format-size";
 import {
   ALLOWED_EXTENSIONS,
   MAX_FILE_SIZE_MB,
@@ -26,12 +27,14 @@ type Status =
 
 type UploadFormProps = {
   onSuccess?: () => void;
+  onQuotaRefresh?: () => void;
   currentFolderId?: string | null;
   currentFolderName?: string;
 };
 
 export function UploadForm({
   onSuccess,
+  onQuotaRefresh,
   currentFolderId = null,
   currentFolderName,
 }: UploadFormProps = {}) {
@@ -61,11 +64,30 @@ export function UploadForm({
 
     setStatus({ kind: "checking" });
     let existing: ExistingFile[] = [];
+    let quotaInfo: StorageQuotaInfo | null = null;
     try {
-      const res = await fetch(`/api/files?folderId=${currentFolderId ?? "root"}`);
-      if (res.ok) existing = await res.json();
+      const [filesRes, storageRes] = await Promise.all([
+        fetch(`/api/files?folderId=${currentFolderId ?? "root"}`),
+        fetch("/api/storage", { cache: "no-store" }),
+      ]);
+      if (filesRes.ok) existing = await filesRes.json();
+      if (storageRes.ok) quotaInfo = await storageRes.json();
     } catch {
-      // Sans la liste, on se contente d'uploader de nouveaux fichiers.
+      // Sans la liste ou le quota, le serveur tranchera au moment de l'upload.
+    }
+
+    const totalSelectedBytes = selected.reduce((sum, f) => sum + f.size, 0);
+    if (quotaInfo && totalSelectedBytes > quotaInfo.remainingBytes) {
+      onQuotaRefresh?.();
+      setStatus({
+        kind: "done",
+        created: 0,
+        versioned: 0,
+        errors: [
+          `Espace de stockage insuffisant : ${formatStorageSize(totalSelectedBytes)} requis, ${formatStorageSize(quotaInfo.remainingBytes)} disponibles sur ${formatStorageSize(quotaInfo.quotaBytes)}.`,
+        ],
+      });
+      return;
     }
 
     // La liste est triée du plus récent au plus ancien : en cas de doublons déjà
@@ -115,7 +137,11 @@ export function UploadForm({
 
     setStatus({ kind: "done", created, versioned, errors });
     setInputKey((k) => k + 1); // vide le champ fichier
-    if (created + versioned > 0) onSuccess?.();
+    if (created + versioned > 0) {
+      onSuccess?.();
+    } else if (errors.length > 0) {
+      onQuotaRefresh?.();
+    }
   }
 
   function toggleVersion(index: number) {

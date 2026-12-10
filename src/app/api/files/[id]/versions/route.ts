@@ -2,6 +2,12 @@ import { getCurrentUser } from "@/lib/current-user";
 import { findEditableFile } from "@/lib/file-access";
 import { prisma } from "@/lib/prisma";
 import { deleteStoredFile, saveFile } from "@/lib/storage";
+import {
+  checkStorageQuota,
+  formatQuotaExceededMessage,
+  QuotaExceededError,
+  withStorageQuotaReservation,
+} from "@/lib/storage-quota";
 import { Prisma } from "@/generated/prisma/client";
 
 // US-G1 : modification d'un fichier par publication d'une nouvelle version
@@ -63,15 +69,27 @@ export async function POST(
     );
   }
 
+  const quotaCheck = await checkStorageQuota(existing.ownerId, upload.size);
+  if (!quotaCheck.allowed) {
+    return Response.json(
+      {
+        error: formatQuotaExceededMessage(quotaCheck.info, upload.size),
+        code: "QUOTA_EXCEEDED",
+        quota: quotaCheck.info,
+      },
+      { status: 413 }
+    );
+  }
+
   const name = upload.name.trim() || existing.name;
   const mimeType = upload.type || "application/octet-stream";
   const nextVersion = existing.version + 1;
   const storagePath = await saveFile(upload);
 
   try {
-    const [, updated] = await prisma.$transaction([
+    const updated = await withStorageQuotaReservation(existing.ownerId, upload.size, async (tx) => {
       // L'unicité (fileId, version) fait échouer une modification concurrente.
-      prisma.fileVersion.create({
+      await tx.fileVersion.create({
         data: {
           fileId,
           version: nextVersion,
@@ -81,8 +99,8 @@ export async function POST(
           storagePath,
           authorId: user.id,
         },
-      }),
-      prisma.file.update({
+      });
+      return tx.file.update({
         // La condition sur la version empêche d'écraser une modification faite entre-temps.
         where: { id: fileId, version: existing.version },
         data: { name, mimeType, size: upload.size, storagePath, version: nextVersion },
@@ -95,12 +113,18 @@ export async function POST(
           createdAt: true,
           updatedAt: true,
         },
-      }),
-    ]);
+      });
+    });
     return Response.json(updated, { status: 201 });
   } catch (error) {
     // Pas de fichier orphelin sur disque si l'enregistrement en base échoue.
     await deleteStoredFile(storagePath);
+    if (error instanceof QuotaExceededError) {
+      return Response.json(
+        { error: error.message, code: "QUOTA_EXCEEDED", quota: error.info },
+        { status: 413 }
+      );
+    }
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       (error.code === "P2002" || error.code === "P2025")
