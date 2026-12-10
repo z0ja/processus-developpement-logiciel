@@ -1,9 +1,9 @@
 import { getCurrentUser } from "@/lib/current-user";
+import { validateUploadedFile } from "@/lib/file-validation";
 import { prisma } from "@/lib/prisma";
 import { deleteStoredFile, saveFile } from "@/lib/storage";
 
-// US-B1 : upload d'un fichier (multipart/form-data, champ « file »).
-// La validation taille max / types autorisés relève de US-E2.
+// US-B1 & US-E2 : upload et validation d'un fichier (multipart/form-data, champ « file »).
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) {
@@ -21,21 +21,29 @@ export async function POST(request: Request) {
   if (!(file instanceof File)) {
     return Response.json({ error: "Aucun fichier fourni (champ « file »)." }, { status: 400 });
   }
-  if (file.size === 0) {
-    return Response.json({ error: "Le fichier est vide." }, { status: 400 });
+
+  const validation = validateUploadedFile(file);
+  if (!validation.valid) {
+    return Response.json({ error: validation.error }, { status: validation.status });
   }
 
   const storagePath = await saveFile(file);
+  const name = file.name.trim() || "sans-nom";
+  const mimeType = file.type || "application/octet-stream";
   try {
     const saved = await prisma.file.create({
       data: {
-        name: file.name.trim() || "sans-nom",
-        mimeType: file.type || "application/octet-stream",
+        name,
+        mimeType,
         size: file.size,
         storagePath,
         ownerId: user.id,
+        // US-G1 : l'upload initial est la version 1 du fichier.
+        versions: {
+          create: { version: 1, name, mimeType, size: file.size, storagePath, authorId: user.id },
+        },
       },
-      select: { id: true, name: true, mimeType: true, size: true, createdAt: true },
+      select: { id: true, name: true, mimeType: true, size: true, version: true, createdAt: true },
     });
     return Response.json(saved, { status: 201 });
   } catch (error) {
@@ -45,16 +53,21 @@ export async function POST(request: Request) {
   }
 }
 
-// US-B2 : Liste des fichiers de l'utilisateur connecté avec l'état du partage (US-C1, US-C2).
-// US-B2 : Liste des fichiers de l'utilisateur connecté avec l'état du partage (US-C1, US-C2).
-export async function GET() {
+// US-B2 & US-F2 : Liste et recherche des fichiers de l'utilisateur connecté avec l'état du partage (US-C1, US-C2).
+export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) {
     return Response.json({ error: "Authentification requise." }, { status: 401 });
   }
 
+  const { searchParams } = new URL(request.url);
+  const query = searchParams.get("q")?.trim() ?? "";
+
   const files = await prisma.file.findMany({
-    where: { ownerId: user.id },
+    where: {
+      ownerId: user.id,
+      ...(query ? { name: { contains: query, mode: "insensitive" } } : {}),
+    },
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
@@ -62,6 +75,8 @@ export async function GET() {
       mimeType: true,
       size: true,
       createdAt: true,
+      updatedAt: true,
+      version: true, // US-G1
       shareLinks: {
         select: {
           id: true,
@@ -75,7 +90,7 @@ export async function GET() {
         take: 1,
         orderBy: { createdAt: "desc" },
       },
-      _count: { select: { fileShares: true } }, // ← corrigé : `shares` → `fileShares`
+      _count: { select: { fileShares: true } },
     },
   });
 
@@ -96,6 +111,7 @@ export async function GET() {
 
   return Response.json(sanitized);
 }
+
 // US-B4 : Suppression d'un fichier par son propriétaire.
 // Le scoping sur `ownerId` empêche un utilisateur de supprimer le fichier d'un autre.
 // Les ShareLink associés sont supprimés automatiquement (onDelete: Cascade dans le schéma).
@@ -113,18 +129,22 @@ export async function DELETE(request: Request) {
 
   const file = await prisma.file.findFirst({
     where: { id, ownerId: user.id },
-    select: { id: true, storagePath: true },
+    select: { id: true, storagePath: true, versions: { select: { storagePath: true } } },
   });
   if (!file) {
     return Response.json({ error: "Fichier introuvable." }, { status: 404 });
   }
 
-  // Best-effort : on supprime d'abord le blob physique. S'il n'existe déjà
-  // plus sur le disque, on continue pour nettoyer la base dans tous les cas.
-  try {
-    await deleteStoredFile(file.storagePath);
-  } catch (err) {
-    console.error("Suppression du fichier physique échouée", err);
+  // Best-effort : on supprime d'abord les blobs physiques de toutes les versions
+  // (US-G1). S'ils n'existent déjà plus sur le disque, on continue pour nettoyer
+  // la base dans tous les cas.
+  const storagePaths = new Set([file.storagePath, ...file.versions.map((v) => v.storagePath)]);
+  for (const storagePath of storagePaths) {
+    try {
+      await deleteStoredFile(storagePath);
+    } catch (err) {
+      console.error("Suppression du fichier physique échouée", err);
+    }
   }
 
   await prisma.file.delete({ where: { id: file.id } });
