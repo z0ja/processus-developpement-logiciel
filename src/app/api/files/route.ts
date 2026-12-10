@@ -27,6 +27,23 @@ export async function POST(request: Request) {
     return Response.json({ error: validation.error }, { status: validation.status });
   }
 
+  const rawFolderId = formData.get("folderId");
+  let targetFolderId: string | null = null;
+  if (
+    typeof rawFolderId === "string" &&
+    rawFolderId.trim() &&
+    rawFolderId !== "root" &&
+    rawFolderId !== "null"
+  ) {
+    const folder = await prisma.folder.findFirst({
+      where: { id: rawFolderId.trim(), ownerId: user.id },
+      select: { id: true },
+    });
+    if (folder) {
+      targetFolderId = folder.id;
+    }
+  }
+
   const storagePath = await saveFile(file);
   const name = file.name.trim() || "sans-nom";
   const mimeType = file.type || "application/octet-stream";
@@ -38,12 +55,21 @@ export async function POST(request: Request) {
         size: file.size,
         storagePath,
         ownerId: user.id,
+        folderId: targetFolderId,
         // US-G1 : l'upload initial est la version 1 du fichier.
         versions: {
           create: { version: 1, name, mimeType, size: file.size, storagePath, authorId: user.id },
         },
       },
-      select: { id: true, name: true, mimeType: true, size: true, version: true, createdAt: true },
+      select: {
+        id: true,
+        name: true,
+        mimeType: true,
+        size: true,
+        version: true,
+        createdAt: true,
+        folderId: true,
+      },
     });
     return Response.json(saved, { status: 201 });
   } catch (error) {
@@ -53,7 +79,7 @@ export async function POST(request: Request) {
   }
 }
 
-// US-B2 & US-F2 : Liste et recherche des fichiers de l'utilisateur connecté avec l'état du partage (US-C1, US-C2).
+// US-B2, US-F1 & US-F2 : Liste, filtrage par dossier et recherche des fichiers de l'utilisateur connecté avec l'état du partage (US-C1, US-C2).
 export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) {
@@ -61,13 +87,29 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
+  const folderParam = searchParams.get("folderId");
   const query = searchParams.get("q")?.trim() ?? "";
 
+  const whereClause: {
+    ownerId: string;
+    folderId?: string | null;
+    name?: { contains: string; mode: "insensitive" };
+  } = {
+    ownerId: user.id,
+  };
+
+  if (folderParam === "root" || folderParam === "null") {
+    whereClause.folderId = null;
+  } else if (folderParam && folderParam !== "all") {
+    whereClause.folderId = folderParam;
+  }
+
+  if (query) {
+    whereClause.name = { contains: query, mode: "insensitive" };
+  }
+
   const files = await prisma.file.findMany({
-    where: {
-      ownerId: user.id,
-      ...(query ? { name: { contains: query, mode: "insensitive" } } : {}),
-    },
+    where: whereClause,
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
@@ -75,6 +117,8 @@ export async function GET(request: Request) {
       mimeType: true,
       size: true,
       createdAt: true,
+      folderId: true,
+      folder: { select: { id: true, name: true } },
       updatedAt: true,
       version: true, // US-G1
       shareLinks: {
