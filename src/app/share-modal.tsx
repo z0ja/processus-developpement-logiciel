@@ -1,6 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  SHARE_PERMISSIONS,
+  SHARE_PERMISSION_LABELS,
+  type SharePermission,
+} from "@/lib/share-permission";
 
 type ShareModalProps = {
   fileId: string;
@@ -32,12 +37,15 @@ type LinkState = {
 type Recipient = {
   id: string;
   createdAt: string;
+  permission: SharePermission; // US-H1 / US-H2
   recipient: { id: string; email: string };
 };
 
 const sectionTitleClassName = "text-sm font-semibold text-zinc-900 dark:text-zinc-100";
 const primaryButtonClassName =
   "rounded-xl bg-blue-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-blue-700 disabled:opacity-50";
+const selectClassName =
+  "rounded-xl border border-zinc-200 bg-zinc-50 px-2 py-2 text-xs text-zinc-800 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200";
 const inputClassName =
   "flex-1 min-w-0 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-800 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200";
 
@@ -109,9 +117,13 @@ export function ShareModal({
 }
 
 // US-C2 : partage direct avec un autre utilisateur du service, désigné par son email.
+// US-H2 : le propriétaire choisit le droit du destinataire (US-H1), le change ou le retire.
 function UserShareSection({ fileId, onChanged }: { fileId: string; onChanged: () => void }) {
   const [recipients, setRecipients] = useState<Recipient[] | null>(null);
   const [email, setEmail] = useState("");
+  const [permission, setPermission] = useState<SharePermission>("READ");
+  // Destinataire dont le droit est en cours de modification.
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -143,7 +155,7 @@ function UserShareSection({ fileId, onChanged }: { fileId: string; onChanged: ()
       const res = await fetch(`/api/files/${fileId}/shares`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, permission }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -151,13 +163,43 @@ function UserShareSection({ fileId, onChanged }: { fileId: string; onChanged: ()
         return;
       }
       setRecipients((prev) => [...(prev ?? []), data as Recipient]);
-      setSuccess(`Fichier partagé avec ${data.recipient.email}.`);
+      setSuccess(
+        `Fichier partagé avec ${data.recipient.email} (${SHARE_PERMISSION_LABELS[(data as Recipient).permission].toLowerCase()}).`
+      );
       setEmail("");
       onChanged();
     } catch {
       setError("Erreur réseau lors du partage.");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handlePermissionChange(share: Recipient, next: SharePermission) {
+    if (next === share.permission) return;
+    setUpdatingId(share.id);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await fetch(`/api/files/${fileId}/shares/${share.recipient.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ permission: next }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "Échec de la modification du droit.");
+        return;
+      }
+      setRecipients((prev) =>
+        (prev ?? []).map((r) => (r.id === share.id ? { ...r, permission: next } : r))
+      );
+      setSuccess(`${share.recipient.email} : ${SHARE_PERMISSION_LABELS[next].toLowerCase()}.`);
+      onChanged();
+    } catch {
+      setError("Erreur réseau lors de la modification du droit.");
+    } finally {
+      setUpdatingId(null);
     }
   }
 
@@ -186,7 +228,8 @@ function UserShareSection({ fileId, onChanged }: { fileId: string; onChanged: ()
       <div>
         <h3 className={sectionTitleClassName}>Avec un utilisateur du service</h3>
         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Le fichier apparaîtra dans ses « Fichiers partagés avec moi ».
+          Le fichier apparaîtra dans ses « Fichiers partagés avec moi ». En lecture-écriture,
+          il pourra aussi en publier de nouvelles versions.
         </p>
       </div>
 
@@ -200,6 +243,18 @@ function UserShareSection({ fileId, onChanged }: { fileId: string; onChanged: ()
           aria-label="Email du destinataire"
           className={inputClassName}
         />
+        <select
+          value={permission}
+          onChange={(e) => setPermission(e.target.value as SharePermission)}
+          aria-label="Droit du destinataire"
+          className={selectClassName}
+        >
+          {SHARE_PERMISSIONS.map((p) => (
+            <option key={p} value={p}>
+              {SHARE_PERMISSION_LABELS[p]}
+            </option>
+          ))}
+        </select>
         <button type="submit" disabled={submitting || !email.trim()} className={primaryButtonClassName}>
           {submitting ? "Partage…" : "Partager"}
         </button>
@@ -220,13 +275,28 @@ function UserShareSection({ fileId, onChanged }: { fileId: string; onChanged: ()
               className="flex items-center justify-between gap-2 rounded-lg bg-zinc-50 px-3 py-1.5 text-xs dark:bg-zinc-800/60"
             >
               <span className="truncate text-zinc-800 dark:text-zinc-200">{share.recipient.email}</span>
-              <button
-                type="button"
-                onClick={() => handleRemove(share)}
-                className="shrink-0 text-red-600 hover:underline dark:text-red-400"
-              >
-                Retirer
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <select
+                  value={share.permission}
+                  onChange={(e) => handlePermissionChange(share, e.target.value as SharePermission)}
+                  disabled={updatingId === share.id}
+                  aria-label={`Droit de ${share.recipient.email}`}
+                  className="rounded-md border border-zinc-200 bg-white px-1.5 py-0.5 text-xs text-zinc-800 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                >
+                  {SHARE_PERMISSIONS.map((p) => (
+                    <option key={p} value={p}>
+                      {SHARE_PERMISSION_LABELS[p]}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => handleRemove(share)}
+                  className="text-red-600 hover:underline dark:text-red-400"
+                >
+                  Retirer
+                </button>
+              </div>
             </li>
           ))}
         </ul>
