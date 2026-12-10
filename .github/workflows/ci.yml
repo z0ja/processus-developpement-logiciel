@@ -46,6 +46,9 @@ jobs:
       - name: Vérification des migrations Prisma
         run: npx prisma migrate deploy
 
+      - name: Génération des types Next.js
+        run: npx next typegen
+
       - name: Vérification des types TypeScript
         run: npx tsc --noEmit
 
