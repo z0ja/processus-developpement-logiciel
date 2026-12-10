@@ -44,7 +44,7 @@ Temps reconstitué à partir de l'heure des commits pendant la séance, depuis 8
 | SCRUM-25 | US-E3 — Quota de stockage | Evan | 1h30 (avec trois mises à jour depuis `main`) | Terminée | — |
 | SCRUM-23 | US-E1 — Tests automatisés | Evan | 0h15 | Terminée | — |
 | SCRUM-26 | US-F1 — Organisation en dossiers | Ayoub | 1h (dont la fusion), puis environ 45 min à la faire tester par les autres et à régler leurs problèmes de base de données | Terminée | — |
-| SCRUM-39 | Rapport du Sprint 5 | Ayoub | Rédigé pendant la séance | En cours | |
+| SCRUM-39 | Rapport du Sprint 5 | Ayoub | Rédigé pendant la séance | Terminé | — |
 | SCRUM-41 | Intégration continue à chaque push sur `main` (ajoutée pendant le sprint) | Ayoub | 0h30, fusion et correctif compris | Terminée | — |
 | SCRUM-31 | US-G2 — Historique des modifications | Wanis | 2h15 (annulation et réapplication comprises), dont du retard dû aux problèmes de base de données après US-F1 | Terminée | — |
 | SCRUM-32 | US-H1 — Gestion des droits | Yanis | 1h15 pour H1 et H2 ensemble, puis 30 min de mise à jour depuis `main`, de documentation et de fusion | Terminée | — |
