@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { isEditableText, isPreviewable } from "@/lib/file-preview";
 import { SHARE_PERMISSION_LABELS, type SharePermission } from "@/lib/share-permission";
 import { TextEditorModal } from "./text-editor-modal";
-import { HistoryModal } from "./history-modal";
 
 type SharedFileItem = {
   id: string;
@@ -31,7 +30,6 @@ export function SharedFileList({ refreshTrigger }: { refreshTrigger?: number }) 
   const [notice, setNotice] = useState<string | null>(null);
   // Incrémenté après une modification pour recharger la liste.
   const [reloadCount, setReloadCount] = useState(0);
-  const [activeHistory, setActiveHistory] = useState<SharedFileItem | null>(null);
 
   useEffect(() => {
     let ignore = false;
@@ -187,14 +185,6 @@ export function SharedFileList({ refreshTrigger }: { refreshTrigger?: number }) 
                     />
                   </label>
                 ))}
-              <button
-                type="button"
-                onClick={() => setActiveHistory(file)}
-                className="rounded-lg bg-zinc-200/80 px-2.5 py-1 text-xs font-medium text-zinc-800 transition hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-600"
-                title="Consulter l'historique des versions"
-              >
-                Historique
-              </button>
             </div>
           </div>
         ))
@@ -208,14 +198,6 @@ export function SharedFileList({ refreshTrigger }: { refreshTrigger?: number }) 
           version={activeEdit.version}
           onClose={() => setActiveEdit(null)}
           onSaved={() => setReloadCount((n) => n + 1)}
-        />
-      )}
-
-      {activeHistory && (
-        <HistoryModal
-          fileId={activeHistory.id}
-          fileName={activeHistory.name}
-          onClose={() => setActiveHistory(null)}
         />
       )}
     </div>

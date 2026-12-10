@@ -1,5 +1,5 @@
 import { getCurrentUser } from "@/lib/current-user";
-import { findAccessibleFile, findEditableFile } from "@/lib/file-access";
+import { findEditableFile } from "@/lib/file-access";
 import { prisma } from "@/lib/prisma";
 import { deleteStoredFile, saveFile } from "@/lib/storage";
 import {
@@ -9,62 +9,6 @@ import {
   withStorageQuotaReservation,
 } from "@/lib/storage-quota";
 import { Prisma } from "@/generated/prisma/client";
-
-// US-G2 : consultation de l'historique des versions d'un fichier
-// (numéro de version, nom, taille, date, auteur).
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return Response.json({ error: "Authentification requise." }, { status: 401 });
-  }
-
-  const { id: fileId } = await params;
-  const file = await findAccessibleFile(fileId, user.id);
-  if (!file) {
-    return Response.json({ error: "Fichier introuvable." }, { status: 404 });
-  }
-
-  const versions = await prisma.fileVersion.findMany({
-    where: { fileId },
-    orderBy: { version: "desc" },
-    select: {
-      id: true,
-      version: true,
-      name: true,
-      mimeType: true,
-      size: true,
-      createdAt: true,
-      author: { select: { id: true, email: true } },
-    },
-  });
-
-  // Rétro-compatibilité : si le fichier a été uploadé avant US-G1 et n'a pas
-  // encore de ligne dans FileVersion, on expose sa version courante.
-  const result =
-    versions.length > 0
-      ? versions
-      : [
-          {
-            id: file.id,
-            version: file.version,
-            name: file.name,
-            mimeType: file.mimeType,
-            size: file.size,
-            createdAt: file.createdAt,
-            author: file.owner,
-          },
-        ];
-
-  return Response.json({
-    fileId: file.id,
-    fileName: file.name,
-    currentVersion: file.version,
-    versions: result,
-  });
-}
 
 // US-G1 : modification d'un fichier par publication d'une nouvelle version
 // (par son propriétaire ou un destinataire en lecture-écriture, US-H1)

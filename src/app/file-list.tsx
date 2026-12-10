@@ -4,7 +4,6 @@ import { useEffect, useState, useCallback } from "react";
 import { ShareModal } from "./share-modal";
 import { MoveFileModal } from "./move-file-modal";
 import { TextEditorModal } from "./text-editor-modal";
-import { HistoryModal } from "./history-modal";
 import { isEditableText, isPreviewable } from "@/lib/file-preview";
 
 export type FileItem = {
@@ -76,8 +75,6 @@ export function FileList({
   const [movingFile, setMovingFile] = useState<FileItem | null>(null);
   // US-G1 : fichier texte ouvert dans l'éditeur
   const [activeEdit, setActiveEdit] = useState<FileItem | null>(null);
-  // US-G2 : fichier dont la modale d'historique est ouverte
-  const [activeHistory, setActiveHistory] = useState<FileItem | null>(null);
 
   // Actions dossiers
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
@@ -647,14 +644,6 @@ export function FileList({
                     )}
                     <button
                       type="button"
-                      onClick={() => setActiveHistory(file)}
-                      className="rounded-lg bg-zinc-200/80 px-2.5 py-1 text-xs font-medium text-zinc-800 transition hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-600"
-                      title="Consulter l'historique des versions"
-                    >
-                      Historique
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => setActiveShare(file)}
                       className="rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-blue-700"
                       title="Partager avec un utilisateur ou par lien"
@@ -722,14 +711,6 @@ export function FileList({
             reloadAll();
             onStorageChange?.();
           }}
-        />
-      )}
-      {/* Modale d'historique des versions (US-G2) */}
-      {activeHistory && (
-        <HistoryModal
-          fileId={activeHistory.id}
-          fileName={activeHistory.name}
-          onClose={() => setActiveHistory(null)}
         />
       )}
     </div>
