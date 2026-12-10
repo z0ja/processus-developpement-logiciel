@@ -10,7 +10,17 @@ type Status =
   | { kind: "success"; file: UploadedFile }
   | { kind: "error"; message: string };
 
-export function UploadForm({ onSuccess }: { onSuccess?: () => void } = {}) {
+type UploadFormProps = {
+  onSuccess?: () => void;
+  currentFolderId?: string | null;
+  currentFolderName?: string;
+};
+
+export function UploadForm({
+  onSuccess,
+  currentFolderId = null,
+  currentFolderName,
+}: UploadFormProps = {}) {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -39,7 +49,16 @@ export function UploadForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+      <input type="hidden" name="folderId" value={currentFolderId ?? ""} />
+      {currentFolderName && (
+        <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+          <span>Destination :</span>
+          <span className="inline-flex items-center gap-1 rounded-md bg-zinc-100 px-2 py-0.5 font-medium text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">
+            📁 {currentFolderName}
+          </span>
+        </div>
+      )}
       <input
         type="file"
         name="file"

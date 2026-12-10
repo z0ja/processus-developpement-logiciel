@@ -25,6 +25,23 @@ export async function POST(request: Request) {
     return Response.json({ error: "Le fichier est vide." }, { status: 400 });
   }
 
+  const rawFolderId = formData.get("folderId");
+  let targetFolderId: string | null = null;
+  if (
+    typeof rawFolderId === "string" &&
+    rawFolderId.trim() &&
+    rawFolderId !== "root" &&
+    rawFolderId !== "null"
+  ) {
+    const folder = await prisma.folder.findFirst({
+      where: { id: rawFolderId.trim(), ownerId: user.id },
+      select: { id: true },
+    });
+    if (folder) {
+      targetFolderId = folder.id;
+    }
+  }
+
   const storagePath = await saveFile(file);
   try {
     const saved = await prisma.file.create({
@@ -34,8 +51,16 @@ export async function POST(request: Request) {
         size: file.size,
         storagePath,
         ownerId: user.id,
+        folderId: targetFolderId,
       },
-      select: { id: true, name: true, mimeType: true, size: true, createdAt: true },
+      select: {
+        id: true,
+        name: true,
+        mimeType: true,
+        size: true,
+        createdAt: true,
+        folderId: true,
+      },
     });
     return Response.json(saved, { status: 201 });
   } catch (error) {
@@ -45,15 +70,28 @@ export async function POST(request: Request) {
   }
 }
 
-// US-B2 : Liste des fichiers de l'utilisateur connecté avec l'état du partage (US-C1, US-C2).
-export async function GET() {
+// US-B2 / US-F1 : Liste des fichiers de l'utilisateur connecté avec l'état du partage et le dossier.
+export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) {
     return Response.json({ error: "Authentification requise." }, { status: 401 });
   }
 
+  const { searchParams } = new URL(request.url);
+  const folderParam = searchParams.get("folderId");
+
+  const whereClause: { ownerId: string; folderId?: string | null } = {
+    ownerId: user.id,
+  };
+
+  if (folderParam === "root" || folderParam === "null") {
+    whereClause.folderId = null;
+  } else if (folderParam && folderParam !== "all") {
+    whereClause.folderId = folderParam;
+  }
+
   const files = await prisma.file.findMany({
-    where: { ownerId: user.id },
+    where: whereClause,
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
@@ -61,6 +99,8 @@ export async function GET() {
       mimeType: true,
       size: true,
       createdAt: true,
+      folderId: true,
+      folder: { select: { id: true, name: true } },
       shareLinks: {
         select: { id: true, token: true, createdAt: true, password: true, expiresAt: true },
         take: 1,

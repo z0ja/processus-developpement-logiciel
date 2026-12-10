@@ -11,7 +11,7 @@ export default async function Home() {
 
   return (
     <div className="flex flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black p-4">
-      <main className="flex w-full max-w-lg flex-col gap-6 rounded-2xl bg-white p-8 shadow-sm dark:bg-zinc-900 dark:border dark:border-zinc-800">
+      <main className="flex w-full max-w-xl flex-col gap-6 rounded-2xl bg-white p-8 shadow-sm dark:bg-zinc-900 dark:border dark:border-zinc-800">
         <header className="flex items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">Partage de fichiers</h1>
           {user ? (

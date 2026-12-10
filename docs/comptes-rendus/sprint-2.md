@@ -12,19 +12,19 @@
 
 ## Planning prévisionnel
 
-Séance 2 : 8h30 – 11h30 (3h par personne). Les tâches non terminées au Sprint 1 sont reportées avec leur estimation d'origine.
+Séance 2 : 8h30 – 11h30. Chaque membre dispose de 3h, réparties entre ses tâches selon leur difficulté, soit 12h au maximum pour l'équipe. Les tâches non terminées au Sprint 1 sont reportées avec le temps qu'il reste pour les finir.
 
 | Ticket | Tâche | Responsable | Temps alloué |
 |---|---|---|---|
-| SCRUM-11 | US-A1 — Créer un compte (reportée du Sprint 1) | Wanis | 1h30 |
-| SCRUM-12 | US-A2 — Se connecter / se déconnecter (reportée du Sprint 1) | Yanis | 2h |
-| SCRUM-14 | US-B3 — Télécharger un fichier (reportée du Sprint 1) | Ayoub | 1h30 |
-| SCRUM-15 | US-B2 — Voir la liste de mes fichiers | Evan | 2h |
-| SCRUM-16 | US-B4 — Supprimer un fichier | Evan | 2h |
+| SCRUM-11 | US-A1 — Créer un compte (reportée du Sprint 1) | Wanis | 1h |
+| SCRUM-12 | US-A2 — Se connecter / se déconnecter (reportée du Sprint 1) | Yanis | 1h |
+| SCRUM-14 | US-B3 — Télécharger un fichier (reportée du Sprint 1) | Ayoub | 1h |
+| SCRUM-15 | US-B2 — Voir la liste de mes fichiers | Evan | 1h30 |
+| SCRUM-16 | US-B4 — Supprimer un fichier | Evan | 1h30 |
 | SCRUM-17 | US-C1 — Générer un lien de partage | Ayoub | 2h |
 | SCRUM-18 | US-C3 — Accéder à un fichier partagé | Wanis | 2h |
 | SCRUM-35 | Déploiement sur le serveur pedago (application + base commune) | Yanis | 2h |
-| | **Total** | | **15h** |
+| | **Total** | | **12h** |
 
 ## Déroulement du sprint
 
@@ -81,7 +81,6 @@ Bilan global : l'objectif du sprint est atteint pour le partage par lien, mais l
 **Ce qui peut être amélioré**
 
 - Tout le travail se fait pendant les séances : aucun commit entre la séance 2 et la séance 3.
-- Le planning prévu (15h) dépasse le temps disponible dans une séance de 3h à 4 personnes (12h).
 - US-B4 est marquée terminée dans le Sprint 2 sur Jira alors qu'elle a été réalisée plus tard.
 - Les relectures par un autre membre restent rares, malgré l'action retenue au Sprint 1.
 

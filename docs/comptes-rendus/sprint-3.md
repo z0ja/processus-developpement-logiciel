@@ -13,17 +13,17 @@
 
 ## Planning prévisionnel
 
-Séance 3 : 14h30 – 17h30 (3h par personne). 3h allouées par tâche ; la tâche reportée du Sprint 2 garde son estimation d'origine.
+Séance 3 : 14h30 – 17h30. Chaque membre dispose de 3h, réparties entre ses tâches selon leur difficulté, soit 12h au maximum pour l'équipe. La tâche reportée du Sprint 2 compte dans les 3h de son responsable.
 
 | Ticket | Tâche | Responsable | Temps alloué |
 |---|---|---|---|
-| SCRUM-16 | US-B4 — Supprimer un fichier (reportée du Sprint 2) | Evan | 2h |
+| SCRUM-16 | US-B4 — Supprimer un fichier (reportée du Sprint 2) | Evan | 1h |
 | SCRUM-19 | US-C2 — Partager un fichier avec un autre utilisateur du service | Yanis | 3h |
-| SCRUM-20 | US-D1 — Date d'expiration sur un lien de partage | Ayoub | 3h |
+| SCRUM-20 | US-D1 — Date d'expiration sur un lien de partage | Ayoub | 2h |
 | SCRUM-21 | US-D2 — Protéger un lien de partage par mot de passe | Wanis | 3h |
-| SCRUM-22 | US-D3 — Limiter le nombre de téléchargements d'un lien (avancée depuis le Sprint 4) | Evan | 3h |
-| SCRUM-37 | Rapport du Sprint 3 | Ayoub | 3h |
-| | **Total** | | **17h** |
+| SCRUM-22 | US-D3 — Limiter le nombre de téléchargements d'un lien (avancée depuis le Sprint 4) | Evan | 2h |
+| SCRUM-37 | Rapport du Sprint 3 | Ayoub | 1h |
+| | **Total** | | **12h** |
 
 ## Déroulement du sprint
 
@@ -73,7 +73,20 @@ Evan a aussi passé environ 2h en début de séance sur un compte rendu (annexe 
 
 ## Rétrospective du Sprint 3 (équipe)
 
-_(à compléter à la clôture du sprint)_
+Bilan global : le Sprint Goal est atteint (expiration, mot de passe et partage ciblé fonctionnent), mais les problèmes de fusion ont fait déborder la séance et deux tâches sont reportées.
+
+**Ce qui a bien marché**
+
+- Les trois US du Sprint Goal (US-C2, D1 et D2) sont livrées et fusionnées dans `main` pendant la séance.
+- US-C2 est passée par une pull request.
+- Un script met maintenant à jour le serveur pedago après chaque fusion.
+- Chaque US livrée est documentée : diagrammes de séquence pour US-C2 et US-D1, routes dans le README.
+
+**Ce qui peut être amélioré**
+
+- Les fusions ont fait perdre du temps : conflits sur la fenêtre de partage, correctif après coup, et séance terminée près de 1h30 après l'horaire prévu.
+- US-B4 est codée mais pas fusionnée dans `main`, et US-D3 n'a pas été commencée : les deux sont reportées au Sprint 4.
+- US-B4 est passée à « Terminé » dans Jira sans être fusionnée.
 
 Suivi des actions d'amélioration retenues à la fin du Sprint 2 :
 
