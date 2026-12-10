@@ -113,6 +113,7 @@ mock.module("@/lib/storage", {
 mock.module("@/lib/file-access", {
   namedExports: {
     findEditableFile: async () => mockEditableFile,
+    findAccessibleFile: async () => mockEditableFile,
   },
 });
 

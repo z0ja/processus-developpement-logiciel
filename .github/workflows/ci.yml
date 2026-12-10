@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  ci:
+    name: Lint, Typecheck, Tests & Build
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pdl
+          POSTGRES_PASSWORD: pdl
+          POSTGRES_DB: partage_fichiers
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://pdl:pdl@localhost:5432/partage_fichiers?schema=public
+      UPLOAD_DIR: ./uploads
+
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v4
+
+      - name: Configuration de Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Installation des dépendances
+        run: npm ci
+
+      - name: Vérification des migrations Prisma
+        run: npx prisma migrate deploy
+
+      - name: Vérification des types TypeScript
+        run: npx tsc --noEmit
+
+      - name: Vérification ESLint
+        run: npm run lint
+
+      - name: Exécution des tests unitaires
+        run: npm test
+
+      - name: Build de production Next.js
+        run: npm run build
