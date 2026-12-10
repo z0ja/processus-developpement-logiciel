@@ -2,13 +2,16 @@ import { Prisma } from "@/generated/prisma/client";
 import { getCurrentUser } from "@/lib/current-user";
 import { validateEmail } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
+import { isSharePermission } from "@/lib/share-permission";
 
 // US-C2 : Partage direct d'un fichier avec un autre utilisateur du service.
 // Seul le propriétaire du fichier peut consulter, ajouter ou retirer des destinataires.
+// US-H2 : chaque destinataire reçoit un droit (READ ou WRITE, cf. US-H1).
 
 const shareSelect = {
   id: true,
   createdAt: true,
+  permission: true,
   recipient: { select: { id: true, email: true } },
 } as const;
 
@@ -40,7 +43,10 @@ export async function GET(
   return Response.json(shares);
 }
 
-/** Partage le fichier avec l'utilisateur dont l'email est fourni (`{ "email": "..." }`). */
+/**
+ * Partage le fichier avec l'utilisateur dont l'email est fourni
+ * (`{ "email": "...", "permission": "READ" | "WRITE" }`, lecture seule par défaut).
+ */
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -63,6 +69,14 @@ export async function POST(
     return Response.json({ error: emailValidation.error }, { status: 400 });
   }
   const emailStr = (email as string).trim().toLowerCase();
+
+  const permission = (body as { permission?: unknown } | null)?.permission ?? "READ";
+  if (!isSharePermission(permission)) {
+    return Response.json(
+      { error: "Droit invalide : « READ » (lecture seule) ou « WRITE » (lecture-écriture) attendu." },
+      { status: 400 }
+    );
+  }
 
   const { id: fileId } = await params;
   const file = await prisma.file.findFirst({
@@ -93,7 +107,7 @@ export async function POST(
 
   try {
     const share = await prisma.fileShare.create({
-      data: { fileId: file.id, recipientId: recipient.id },
+      data: { fileId: file.id, recipientId: recipient.id, permission },
       select: shareSelect,
     });
     return Response.json(share, { status: 201 });

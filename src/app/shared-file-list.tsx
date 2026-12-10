@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { isPreviewable } from "@/lib/file-preview";
+import { isEditableText, isPreviewable } from "@/lib/file-preview";
+import { SHARE_PERMISSION_LABELS, type SharePermission } from "@/lib/share-permission";
+import { TextEditorModal } from "./text-editor-modal";
 
 type SharedFileItem = {
   id: string;
@@ -11,13 +13,23 @@ type SharedFileItem = {
   createdAt: string;
   ownerEmail: string;
   sharedAt: string;
+  // US-H1 : droit reçu et version courante (pour l'éditeur).
+  permission: SharePermission;
+  version: number;
 };
 
 // US-C2 / US-C3 : fichiers que d'autres utilisateurs ont partagés avec l'utilisateur connecté.
+// US-H1 : en lecture-écriture, le destinataire peut modifier le fichier (nouvelle version).
 export function SharedFileList({ refreshTrigger }: { refreshTrigger?: number }) {
   const [files, setFiles] = useState<SharedFileItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeEdit, setActiveEdit] = useState<SharedFileItem | null>(null);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  // Incrémenté après une modification pour recharger la liste.
+  const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
     let ignore = false;
@@ -35,7 +47,30 @@ export function SharedFileList({ refreshTrigger }: { refreshTrigger?: number }) 
     return () => {
       ignore = true;
     };
-  }, [refreshTrigger]);
+  }, [refreshTrigger, reloadCount]);
+
+  // US-H1 : remplacement d'un fichier partagé en lecture-écriture par une nouvelle version.
+  async function handleNewVersion(file: SharedFileItem, upload: File) {
+    setUpdatingId(file.id);
+    setActionError(null);
+    setNotice(null);
+    try {
+      const body = new FormData();
+      body.append("file", upload);
+      const res = await fetch(`/api/files/${file.id}/versions`, { method: "POST", body });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError(data.error ?? "La modification a échoué.");
+        return;
+      }
+      setNotice(`« ${data.name} » mis à jour (version ${data.version}).`);
+      setReloadCount((n) => n + 1);
+    } catch {
+      setActionError("Impossible de contacter le serveur.");
+    } finally {
+      setUpdatingId(null);
+    }
+  }
 
   if (error) {
     return <p className="text-xs text-red-600 py-2">{error}</p>;
@@ -60,6 +95,8 @@ export function SharedFileList({ refreshTrigger }: { refreshTrigger?: number }) 
 
   return (
     <div className="flex flex-col gap-2.5">
+      {actionError && <p className="text-xs text-red-600 dark:text-red-400">{actionError}</p>}
+      {notice && <p className="text-xs text-green-700 dark:text-green-400">{notice}</p>}
       <input
         type="search"
         value={searchQuery}
@@ -80,7 +117,19 @@ export function SharedFileList({ refreshTrigger }: { refreshTrigger?: number }) 
             className="flex items-center justify-between gap-3 rounded-xl border border-zinc-150 bg-zinc-50/60 p-3 text-sm dark:border-zinc-800 dark:bg-zinc-800/40"
           >
             <div className="flex flex-col min-w-0">
-              <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">{file.name}</span>
+              <span className="flex items-center gap-1.5 min-w-0">
+                <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">{file.name}</span>
+                <span
+                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                    file.permission === "WRITE"
+                      ? "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
+                      : "bg-zinc-200/80 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300"
+                  }`}
+                  title="Droit accordé par le propriétaire"
+                >
+                  {SHARE_PERMISSION_LABELS[file.permission]}
+                </span>
+              </span>
               <span className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
                 De <strong className="font-medium">{file.ownerEmail}</strong> • {formatSize(file.size)} •{" "}
                 {new Date(file.sharedAt).toLocaleDateString("fr-FR")}
@@ -105,9 +154,51 @@ export function SharedFileList({ refreshTrigger }: { refreshTrigger?: number }) 
               >
                 Télécharger
               </a>
+              {file.permission === "WRITE" &&
+                (isEditableText(file.mimeType, file.name, file.size) ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveEdit(file)}
+                    className="rounded-lg bg-zinc-200/80 px-2.5 py-1 text-xs font-medium text-zinc-800 transition hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-600"
+                    title="Modifier le contenu dans l'éditeur"
+                  >
+                    Modifier
+                  </button>
+                ) : (
+                  <label
+                    className={`rounded-lg bg-zinc-200/80 px-2.5 py-1 text-xs font-medium text-zinc-800 transition hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-600 ${
+                      updatingId === file.id ? "pointer-events-none opacity-50" : "cursor-pointer"
+                    }`}
+                    title="Remplacer par une nouvelle version (upload)"
+                  >
+                    {updatingId === file.id ? "Envoi…" : "Remplacer"}
+                    <input
+                      type="file"
+                      className="sr-only"
+                      disabled={updatingId === file.id}
+                      aria-label={`Nouvelle version de ${file.name}`}
+                      onChange={(event) => {
+                        const upload = event.target.files?.[0];
+                        event.target.value = "";
+                        if (upload) handleNewVersion(file, upload);
+                      }}
+                    />
+                  </label>
+                ))}
             </div>
           </div>
         ))
+      )}
+
+      {activeEdit && (
+        <TextEditorModal
+          fileId={activeEdit.id}
+          fileName={activeEdit.name}
+          mimeType={activeEdit.mimeType}
+          version={activeEdit.version}
+          onClose={() => setActiveEdit(null)}
+          onSaved={() => setReloadCount((n) => n + 1)}
+        />
       )}
     </div>
   );

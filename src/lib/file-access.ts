@@ -1,11 +1,16 @@
 import { prisma } from "@/lib/prisma";
 
-// US-G1 : qui peut publier une nouvelle version d'un fichier ?
-// Pour l'instant, seul son propriétaire. US-H1 (droits lecture / lecture-écriture)
-// étendra cette règle aux utilisateurs ayant reçu un droit d'écriture : c'est le
-// seul endroit à modifier.
+// US-G1 / US-H1 : qui peut publier une nouvelle version d'un fichier ?
+// Son propriétaire, ou un destinataire à qui il a donné le droit d'écriture.
+// Un droit de lecture seule ne permet que de consulter le fichier (open / download).
 export async function findEditableFile(fileId: string, userId: string) {
   return prisma.file.findFirst({
-    where: { id: fileId, ownerId: userId },
+    where: {
+      id: fileId,
+      OR: [
+        { ownerId: userId },
+        { fileShares: { some: { recipientId: userId, permission: "WRITE" } } },
+      ],
+    },
   });
 }

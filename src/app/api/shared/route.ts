@@ -2,6 +2,7 @@ import { getCurrentUser } from "@/lib/current-user";
 import { prisma } from "@/lib/prisma";
 
 // US-C2 / US-C3 : Fichiers que d'autres utilisateurs ont partagés avec l'utilisateur connecté.
+// US-H1 : chaque fichier indique le droit reçu, et sa version courante pour l'éditeur.
 export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) {
@@ -19,6 +20,7 @@ export async function GET(request: Request) {
     orderBy: { createdAt: "desc" },
     select: {
       createdAt: true,
+      permission: true,
       file: {
         select: {
           id: true,
@@ -26,6 +28,8 @@ export async function GET(request: Request) {
           mimeType: true,
           size: true,
           createdAt: true,
+          updatedAt: true,
+          version: true,
           owner: { select: { email: true } },
         },
       },
@@ -33,10 +37,11 @@ export async function GET(request: Request) {
   });
 
   return Response.json(
-    shares.map(({ createdAt, file: { owner, ...file } }) => ({
+    shares.map(({ createdAt, permission, file: { owner, ...file } }) => ({
       ...file,
       ownerEmail: owner.email,
       sharedAt: createdAt,
+      permission,
     }))
   );
 }
