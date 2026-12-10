@@ -14,3 +14,17 @@ export async function findEditableFile(fileId: string, userId: string) {
     },
   });
 }
+
+// US-G2 : qui peut consulter et télécharger l'historique d'un fichier ?
+// Le propriétaire ou un utilisateur avec qui le fichier a été partagé.
+export async function findAccessibleFile(fileId: string, userId: string) {
+  return prisma.file.findFirst({
+    where: {
+      id: fileId,
+      OR: [{ ownerId: userId }, { fileShares: { some: { recipientId: userId } } }],
+    },
+    include: {
+      owner: { select: { id: true, email: true } },
+    },
+  });
+}
